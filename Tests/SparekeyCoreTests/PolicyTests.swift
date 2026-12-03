@@ -89,6 +89,14 @@ final class PolicyTests: XCTestCase {
         XCTAssertEqual(ownership.bind(attempt: 2, token: 2), .bound)
         XCTAssertTrue(ownership.adopt(token: 2))
     }
+    func testReturnWaitsForSettledCollapsedLayout() {
+        // loginwindow re-showed the field 0.39 s after hiding it on wake; a Return then submitted an empty password.
+        XCTAssertFalse(DisplayRevealPolicy.shouldSendReturn(collapsedFor: 0, alreadySent: false))
+        XCTAssertFalse(DisplayRevealPolicy.shouldSendReturn(collapsedFor: 0.39, alreadySent: false))
+        XCTAssertFalse(DisplayRevealPolicy.shouldSendReturn(collapsedFor: 1.49, alreadySent: false))
+        XCTAssertTrue(DisplayRevealPolicy.shouldSendReturn(collapsedFor: 1.5, alreadySent: false))
+        XCTAssertFalse(DisplayRevealPolicy.shouldSendReturn(collapsedFor: 3, alreadySent: true))
+    }
     func testDisplayRevealRecoveryDecision() {
         XCTAssertFalse(DisplayRevealPolicy.shouldRecover(elapsed: 1.49, state: .waitingForAccount,
                                                         sawOwnLabel: false, attempted: false, sawVerifiedLayout: true))
