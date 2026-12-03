@@ -5,6 +5,10 @@ All notable changes are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.3.17] - 2026-12-03
+
+- Wait for a collapsed lock screen to stay collapsed for 1.5 seconds before sending the Return that reveals the password field. Right after a wake, loginwindow hides the field briefly and shows it again on its own; a Return landing just after that was taken as an empty password submission, so macOS recorded a failed login, ignored the real submission that followed, and the unconfirmed unlock tripped the circuit breaker with a correct saved password.
+
 ## [0.3.16] - 2026-11-24
 
 - Fix `probe` and `unlock` preparation when macOS exposes a populated login window alongside the empty login window reported in [#9](https://github.com/yoonpooh/sparekey/issues/9). The populated window still requires account and password-field verification.

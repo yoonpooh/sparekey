@@ -304,6 +304,7 @@ enum Screen {
         var previous: Snapshot?
         var consecutive = false
         var revealed = false
+        var collapsedSince: TimeInterval?
         var lastState = LoginPolicy.Preparation.waitingForAccount
         var sawOwnLabel = false
         var sawVerifiedLayout = false
@@ -324,7 +325,7 @@ enum Screen {
                     DisplayRevealPolicy.shouldRecover(elapsed: ProcessInfo.processInfo.systemUptime - started,
                                                       state: lastState, sawOwnLabel: sawOwnLabel,
                                                       attempted: recoveryAttempted, sawVerifiedLayout: sawVerifiedLayout)
-                }, onTransient: { consecutive = false }, attempt: {
+                }, onTransient: { consecutive = false; collapsedSince = nil }, attempt: {
                     let current = try diagnostics.inspect { try snapshot() }
                     // A snapshot begun in time may finish late; never accept it or send Return after the phase deadline.
                     guard ProcessInfo.processInfo.systemUptime < effectiveDeadline else { return nil }
@@ -345,9 +346,15 @@ enum Screen {
                     }
                     sawOwnLabel = sawOwnLabel || current.ownLabel
                     if state == .ready { return current }
-                    // Require two matching, verified collapsed snapshots before sending Return.
+                    // Time an unbroken run of collapsed snapshots; anything else restarts it.
+                    let observed = ProcessInfo.processInfo.systemUptime
+                    if state != .collapsed { collapsedSince = nil }
+                    else if !consecutive || collapsedSince == nil { collapsedSince = observed }
+                    // Require two matching, verified collapsed snapshots, settled past loginwindow's own
+                    // post-wake reveal, before sending Return. Sent any earlier it can submit an empty password.
                     // Never send Return to a disabled field or an unrecognized account screen.
-                    if state == .collapsed, !revealed, consecutive, let previous,
+                    if state == .collapsed, consecutive, let previous, let collapsedSince,
+                       DisplayRevealPolicy.shouldSendReturn(collapsedFor: observed - collapsedSince, alreadySent: revealed),
                        previous.ownLabel, previous.nodes.count == current.nodes.count,
                        zip(previous.nodes, current.nodes).allSatisfy({
                            $0.identifier == $1.identifier && $0.role == $1.role && $0.subrole == $1.subrole
