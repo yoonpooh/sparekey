@@ -82,4 +82,4 @@ Helper transport failures retain distinct codes in command errors and doctor out
 
 Timeout or disconnection alone does not justify setup/reinstallation. Setup's startup check retries only a missing/refused helper; other transport errors are preserved immediately. No automatic unlock retry is added.
 
-[Preparation diagnostics](preparation-diagnostics.md) describes inspection counts and timing without sensitive data. [Idle polling measurement](idle-polling.md) documents the read-only benchmark and its limits.
+Each preparation logs its inspection count and elapsed time, without sensitive data, to unified logging subsystem `io.github.yoonpooh.sparekey`, category `preparation`. Read it with `log show --last 1h --info --predicate 'subsystem == "io.github.yoonpooh.sparekey" AND category == "preparation"'`.

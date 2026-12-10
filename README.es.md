@@ -118,7 +118,7 @@ Un límite persistente de 30 segundos y un cortacircuitos tras un envío sin des
 
 La cubierta se coloca debajo de la pantalla de bloqueo antes de enviar la contraseña. **Unlock Mac** exige autenticación de macOS para mostrar la pantalla y revocar la autoridad de bloqueo de la tarea.
 El token también caduca al recibir un evento de bloqueo del sistema, terminar la retención de pantalla o reiniciar el helper. El límite de 60 minutos termina la retención; no programa un bloqueo automático.
-Consulta el [diseño](docs/DESIGN.md) y la [skill del agente](skills/sparekey/SKILL.md).
+Consulta la [skill del agente](skills/sparekey/SKILL.md).
 
 ## Notas de seguridad
 

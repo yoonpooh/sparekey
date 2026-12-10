@@ -142,7 +142,7 @@ It submits at most once per attempt. A persistent 30-second limiter and a circui
 The default cover is placed beneath the lock screen before password submission. **Unlock Mac** requires fresh macOS authentication to reveal the display and revoke task relock authority.
 Tokens also expire when the hold ends, a system lock event occurs, or the helper restarts. The 60-minute limit ends the display hold; it is not a scheduled lock command.
 
-See [design notes](docs/DESIGN.md) and the [agent skill](skills/sparekey/SKILL.md) for implementation details and the agent workflow.
+See the [agent skill](skills/sparekey/SKILL.md) for the agent workflow.
 
 ## Security notes
 
