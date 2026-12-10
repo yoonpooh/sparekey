@@ -3,11 +3,22 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 
+repo = Path(__file__).resolve().parents[1]
 binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else '.build/debug/sparekey').resolve())
+# Only a debug build honors the SPAREKEY_TEST_* overrides; a release build would reach the installed helper.
+if 'requires isolated paths' not in subprocess.run([binary, 'test-import'], capture_output=True, text=True, timeout=10).stderr:
+    raise SystemExit(f'{binary} is not a debug build; smoke.py runs only debug builds so it never reaches the installed helper')
+# Sources/SparekeyCore/Version.swift is the only place the version is written by hand.
+version = re.search(r'version = "([0-9]+\.[0-9]+\.[0-9]+)"', (repo / 'Sources/SparekeyCore/Version.swift').read_text()).group(1)
+formula = (repo / 'packaging/homebrew/sparekey.rb').read_text()
+assert f'/archive/refs/tags/v{version}.tar.gz"' in formula, 'formula url must name the release tag'
+assert 'assert_match "sparekey #{version}"' in formula, 'formula test must follow the tag version'
+assert f'## [{version}]' in (repo / 'CHANGELOG.md').read_text(), 'CHANGELOG needs a section for this version'
 with tempfile.TemporaryDirectory(prefix='sparekey-smoke-', dir='.build') as temp:
     (Path(temp) / 'home').mkdir()
     env = dict(os.environ, SPAREKEY_TEST_RUNTIME_DIR=str(Path(temp) / 'runtime'), SPAREKEY_TEST_HOME=str(Path(temp) / 'home'))
@@ -17,7 +28,8 @@ with tempfile.TemporaryDirectory(prefix='sparekey-smoke-', dir='.build') as temp
         return result
     for args in [[], ['help'], ['--help'], ['-h'], ['help', 'setup'], ['lock', '--help']]:
         assert 'Usage:' in run(args).stdout
-    assert run(['version']).stdout == 'sparekey 0.3.17\n'
+    assert run(['version']).stdout == f'sparekey {version}\n'
+    assert run(['--help']).stdout.startswith(f'sparekey {version} ')
     assert run(['--version']).stdout == run(['version']).stdout
     bad = json.loads(run(['unlock', '--json', '--skill', 'codex'], 2).stdout)
     assert bad['error']['code'] == 'usage'
@@ -51,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='sparekey-smoke-', dir='.build') as temp
         assert 'close only that dialog using its standard close button' in content
         assert 'rerun `sparekey probe --json` once' in content
         assert 'Never terminate an application or dismiss an authentication or security dialog' in content
-        assert content == (Path(__file__).resolve().parents[1] / 'skills/sparekey/SKILL.md').read_text()
+        assert content == (repo / 'skills/sparekey/SKILL.md').read_text()
         run(['skill', 'install', '--agent', agent])
         skill.write_text('custom skill\n')
         run(['skill', 'install', '--agent', agent, '--force'])

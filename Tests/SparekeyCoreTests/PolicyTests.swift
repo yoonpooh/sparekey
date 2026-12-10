@@ -274,5 +274,8 @@ final class PolicyTests: XCTestCase {
         XCTAssertEqual(SkillPlan.action(existing: nil, new: value), .create)
         XCTAssertEqual(SkillPlan.action(existing: value, new: value), .skip)
         XCTAssertEqual(SkillPlan.action(existing: Data(), new: value), .replace)
+        // A skill an earlier release wrote is replaced without asking; an edited one still asks.
+        XCTAssertEqual(SkillPlan.action(existing: Data("old\n".utf8), new: value, earlierRelease: true), .upgrade)
+        XCTAssertEqual(SkillPlan.action(existing: value, new: value, earlierRelease: true), .skip)
     }
 }

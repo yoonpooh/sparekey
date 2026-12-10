@@ -27,7 +27,7 @@ final class OutputTests: XCTestCase {
     private func ready() -> DoctorFacts {
         var facts = DoctorFacts()
         facts.installed = true; facts.signed = true; facts.agentLoaded = true
-        facts.helper = .running("0.3.17"); facts.accessibility = true; facts.credentialReadable = true
+        facts.helper = .running(Release.version); facts.accessibility = true; facts.credentialReadable = true
         facts.breakerTripped = false; facts.codexSkill = .current
         facts.stablePath = "/Users/me/Library/Application Support/sparekey/bin/sparekey"; facts.uid = 501
         return facts
@@ -96,7 +96,7 @@ final class OutputTests: XCTestCase {
         XCTAssertEqual(DoctorReport.errorCode(DoctorReport.evaluate(facts), facts: facts), "breaker_tripped")
     }
     func testCodexSkillDiagnosticsPreserveJSONKey() {
-        for (state, expected) in [(DoctorFacts.SkillFile.missing, CheckStatus.skip), (.current, .ok), (.modified, .fail), (.unsafe, .fail)] {
+        for (state, expected) in [(DoctorFacts.SkillFile.missing, CheckStatus.skip), (.current, .ok), (.earlierRelease, .fail), (.modified, .fail), (.unsafe, .fail)] {
             var facts = ready(); facts.codexSkill = state
             let checks = DoctorReport.evaluate(facts)
             XCTAssertEqual(status(checks, "codex_skill"), expected)

@@ -1,11 +1,11 @@
 class Sparekey < Formula
-  desc "Unlock and relock the current user's logged-in Mac for authorized agent computer use"
+  desc "Let an AI agent unlock your Mac, do its work, and lock it again"
   homepage "https://github.com/yoonpooh/sparekey"
-  url "https://github.com/yoonpooh/sparekey/archive/refs/tags/v0.3.17.tar.gz"
+  url "https://github.com/yoonpooh/sparekey/archive/refs/tags/v2.0.0.tar.gz"
   sha256 "REPLACE_WITH_RELEASE_SHA256"
   license "MIT"
 
-  depends_on :macos => :ventura
+  depends_on macos: :ventura
 
   def install
     system "swift", "build", "-c", "release", "--disable-sandbox"
@@ -14,15 +14,17 @@ class Sparekey < Formula
 
   def caveats
     <<~EOS
-      Install Xcode Command Line Tools with Swift 5.9 or newer, then run
-      `sparekey setup` locally in an interactive terminal while unlocked.
-      Setup signs a stable helper copy and asks which agent integrations to install.
-      Codex and Claude Code use standalone skills. Legacy plugin migration requires Codex CLI.
+      Finish installing or upgrading in a local terminal while the Mac is unlocked:
+        sparekey setup
+        sparekey doctor
+      Setup signs the background helper, keeps the saved password when the helper
+      can still read it, and asks which agent skills to install or update.
+      Start a new agent conversation afterwards so it loads the updated skill.
     EOS
   end
 
   test do
-    assert_match "sparekey 0.3.17", shell_output("#{bin}/sparekey --version")
+    assert_match "sparekey #{version}", shell_output("#{bin}/sparekey --version")
     assert_match "Usage:", shell_output("#{bin}/sparekey --help")
   end
 end

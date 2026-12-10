@@ -99,7 +99,7 @@ public struct DoctorCheck: Equatable {
 
 public struct DoctorFacts {
     public enum Helper: Equatable { case running(String), notRunning, versionMismatch, timedOut, disconnected, connectionFailed }
-    public enum SkillFile: Equatable { case missing, current, modified, unsafe }
+    public enum SkillFile: Equatable { case missing, current, earlierRelease, modified, unsafe }
     public var installed = false, signed = false, agentLoaded = false
     public var helper = Helper.notRunning
     public var accessibility: Bool?, credentialReadable: Bool?, breakerTripped: Bool?
@@ -110,8 +110,8 @@ public struct DoctorFacts {
 }
 
 public enum DoctorReport {
-    public static let expectedVersion = "0.3.17"
     static let setupHint = "Run 'sparekey setup' in a local terminal."
+    static let upgradeHint = "Finish the upgrade: run 'sparekey setup' in a local terminal."
 
     public static func evaluate(_ facts: DoctorFacts) -> [DoctorCheck] {
         let restart = "launchctl kickstart -k gui/\(facts.uid)/io.github.yoonpooh.sparekey.helper"
@@ -127,12 +127,12 @@ public enum DoctorReport {
             : DoctorCheck("launch_agent", "LaunchAgent", .fail, "not loaded", hint: [setupHint]))
         let running: Bool
         switch facts.helper {
-        case .running(let version) where version == expectedVersion:
+        case .running(let version) where version == Release.version:
             running = true; checks.append(DoctorCheck("helper_version", "Helper", .ok, "running, version \(version)"))
         case .running(let version):
-            running = false; checks.append(DoctorCheck("helper_version", "Helper", .fail, "version \(version) differs", hint: ["Rerun 'sparekey setup' to refresh the helper."]))
+            running = false; checks.append(DoctorCheck("helper_version", "Helper", .fail, "version \(version); this sparekey is \(Release.version)", hint: [upgradeHint]))
         case .versionMismatch:
-            running = false; checks.append(DoctorCheck("helper_version", "Helper", .fail, "version differs", hint: ["Rerun 'sparekey setup' to refresh the helper."]))
+            running = false; checks.append(DoctorCheck("helper_version", "Helper", .fail, "version differs from this sparekey (\(Release.version))", hint: [upgradeHint]))
         case .timedOut:
             running = false; checks.append(DoctorCheck("helper_version", "Helper", .fail, "response timed out", hint: ["The operation may still be running. Check 'sparekey status --json'; do not repeat unlock."]))
         case .disconnected:
@@ -167,6 +167,8 @@ public enum DoctorReport {
             switch file {
             case .current: checks.append(DoctorCheck(name, title, .ok, "installed"))
             case .missing: checks.append(DoctorCheck(name, title, .skip, "not installed"))
+            case .earlierRelease: checks.append(DoctorCheck(name, title, .fail, "from an earlier release",
+                                                            hint: ["Run 'sparekey skill install --agent \(agent)' to update it."]))
             case .modified: checks.append(DoctorCheck(name, title, .fail, "differs from this version",
                                                       hint: ["Run 'sparekey skill install --agent \(agent)' (keeps SKILL.md.bak)."]))
             case .unsafe: checks.append(DoctorCheck(name, title, .fail, "cannot be verified safely",

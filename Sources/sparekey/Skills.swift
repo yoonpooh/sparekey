@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Darwin
 import SparekeyCore
@@ -54,7 +55,13 @@ enum Skills {
             }
         }
     }
-    enum Outcome { case installed, unchanged, updated, declined }
+    static func writtenByEarlierRelease(_ data: Data) -> Bool {
+        EmbeddedSkill.earlierReleaseSHA256.contains(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
+    }
+    static func writtenBySparekey(_ data: Data) -> Bool {
+        data == Data(EmbeddedSkill.content.utf8) || writtenByEarlierRelease(data)
+    }
+    enum Outcome { case installed, unchanged, upgraded, updated, declined }
     static func install(_ target: String, force: Bool) throws -> Outcome {
         guard ["codex", "claude"].contains(target) else { throw SparekeyError("Unknown skill target.", code: "usage") }
         try validateFolder(target, create: false)
@@ -68,7 +75,7 @@ enum Skills {
             let latest = try Paths.checkedFile(file) ? Data(contentsOf: URL(fileURLWithPath: file)) : nil
             guard latest == current else { throw SparekeyError("Skill changed during plugin removal; kept the current file. Retry installation.") }
         }
-        switch SkillPlan.action(existing: current, new: new) {
+        switch SkillPlan.action(existing: current, new: new, earlierRelease: current.map(writtenByEarlierRelease) ?? false) {
         case .skip:
             try migratePlugin()
             return .unchanged
@@ -77,6 +84,10 @@ enum Skills {
             try validateFolder(target, create: true)
             try new.write(to: URL(fileURLWithPath: file), options: .atomic)
             return .installed
+        case .upgrade:
+            try migratePlugin()
+            try new.write(to: URL(fileURLWithPath: file), options: .atomic)
+            return .upgraded
         case .replace:
             guard try force || confirm(target) else { return .declined }
             guard !(try Paths.checkedFile(backup)) else { throw SparekeyError("Backup already exists at \(backup); refusing overwrite.") }
@@ -91,6 +102,7 @@ enum Skills {
         switch try install(target, force: force) {
         case .installed: Console.row(.ok, title(target), "installed in " + folder)
         case .unchanged: Console.row(.info, title(target), "already current")
+        case .upgraded: Console.row(.ok, title(target), "updated from an earlier release")
         case .updated: Console.row(.ok, title(target), "updated; previous version saved as SKILL.md.bak")
         case .declined: Console.row(.info, title(target), "kept your existing file")
         }
@@ -105,7 +117,7 @@ enum Skills {
         for target in ["codex", "claude"] {
             let folder = root(target), file = folder + "/SKILL.md"
             try validateFolder(target, create: false)
-            if try Paths.checkedFile(file), try Data(contentsOf: URL(fileURLWithPath: file)) == Data(EmbeddedSkill.content.utf8) {
+            if try Paths.checkedFile(file), try writtenBySparekey(Data(contentsOf: URL(fileURLWithPath: file))) {
                 try FileManager.default.removeItem(atPath: file)
                 if (try? FileManager.default.contentsOfDirectory(atPath: folder).isEmpty) == true { try FileManager.default.removeItem(atPath: folder) }
             }

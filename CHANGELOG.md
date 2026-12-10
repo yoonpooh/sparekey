@@ -5,6 +5,21 @@ All notable changes are documented here. This project follows
 
 ## [Unreleased]
 
+## [2.0.0] - Release candidate
+
+Sparekey 2.0 makes the product recognizable at a glance and the upgrade from 0.3.x predictable. The helper's unlock, lock, credential, socket, rate-limit, circuit-breaker, and relock-authority behavior is unchanged.
+
+- Redesign the cover. The button now reads **Take Control** and a caption says Touch ID or your password is required. Other displays name the button on the main display instead of staying blank. The cover still hides every physical display, stays out of screen capture, stops its title shimmer under Reduce Motion, and needs fresh macOS authentication before it reveals the screen and revokes the task's relock authority.
+- Draw the yellow key with its terminal prompt as vector paths, so the cover mark is sharp on every display and the helper no longer embeds a bitmap. The same code renders a square icon, the README and GitHub social banner, and the README cover image. `scripts/render-assets.py --check` in CI fails when those images drift from the code.
+- When the CLI and the running helper disagree, as they do right after `brew upgrade`, name both versions and say that `sparekey setup` finishes the upgrade. Doctor shows the same hint.
+- Check the running helper's version with a `status` request before sending `unlock` or `probe`. A helper reports its version only after acting, so until now a 0.3.x helper left running after an upgrade could unlock or cover the screen and return a lock token that the new CLI then discarded. `lock` still reaches an older helper so task cleanup can lock.
+- `scripts/smoke.py` now refuses a release build, which ignores the test overrides and would reach the installed helper.
+- Replace an agent skill that an earlier release installed without asking and without a backup. A skill you edited still asks first and keeps `SKILL.md.bak`. Doctor reports an earlier-release skill separately, and uninstall removes earlier-release skills too.
+- Keep the version in one Swift constant. The smoke check fails when the CLI, formula tag, formula test, or changelog disagree.
+- Rewrite the READMEs in all five languages around installing, upgrading from 0.3.17, and confirming the result, and update the Homebrew caveats to match.
+
+Upgrade from 0.3.17 with `brew upgrade sparekey`, then run `sparekey setup` and `sparekey doctor` in a local terminal while the Mac is unlocked, and start a new agent conversation.
+
 ## [0.3.17] - 2026-12-03
 
 - Wait for a collapsed lock screen to stay collapsed for 1.5 seconds before sending the Return that reveals the password field. Right after a wake, loginwindow hides the field briefly and shows it again on its own; a Return landing just after that was taken as an empty password submission, so macOS recorded a failed login, ignored the real submission that followed, and the unconfirmed unlock tripped the circuit breaker with a correct saved password.
