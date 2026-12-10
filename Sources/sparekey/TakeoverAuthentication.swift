@@ -16,7 +16,7 @@ final class TakeoverAuthentication {
             return
         }
         context.evaluatePolicy(.deviceOwnerAuthentication,
-                               localizedReason: "Unlock Mac to take control and reveal your screen.") { success, _ in
+                               localizedReason: "show your screen and give you control of this Mac") { success, _ in
             DispatchQueue.main.async { completion(success) }
         }
     }

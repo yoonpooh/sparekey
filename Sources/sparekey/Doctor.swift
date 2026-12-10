@@ -8,7 +8,9 @@ enum Doctor {
         do {
             try Skills.validateFolder(target, create: false)
             guard try Paths.checkedFile(file) else { return .missing }
-            return try Data(contentsOf: URL(fileURLWithPath: file)) == Data(EmbeddedSkill.content.utf8) ? .current : .modified
+            let data = try Data(contentsOf: URL(fileURLWithPath: file))
+            if data == Data(EmbeddedSkill.content.utf8) { return .current }
+            return Skills.writtenByEarlierRelease(data) ? .earlierRelease : .modified
         } catch { return .unsafe }
     }
     static func facts() -> DoctorFacts {

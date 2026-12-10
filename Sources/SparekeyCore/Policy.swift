@@ -129,7 +129,9 @@ public struct Request: Codable {
     public let lockToken: String?
     public let forceLock: Bool
     // v3 rejects old helpers before an unlock/probe can wake or submit a password.
-    public init(_ command: String, noCover: Bool = false, lockToken: String? = nil, forceLock: Bool = false) { v = (lockToken != nil || forceLock || ["unlock", "probe"].contains(command)) ? 3 : 1; self.command = command; self.noCover = noCover; self.lockToken = lockToken; self.forceLock = forceLock }
+    public init(_ command: String, noCover: Bool = false, lockToken: String? = nil, forceLock: Bool = false) { v = (lockToken != nil || forceLock || Self.grantsAccess(command)) ? 3 : 1; self.command = command; self.noCover = noCover; self.lockToken = lockToken; self.forceLock = forceLock }
+    /// Commands that can unlock the Mac. The CLI checks the helper's version before sending one.
+    public static func grantsAccess(_ command: String) -> Bool { ["unlock", "probe"].contains(command) }
     public var isSupportedByCoverHelper: Bool {
         (v == 1 && !noCover && lockToken == nil && !forceLock)
             || (v == 2 && command == "unlock" && lockToken == nil && !forceLock)
@@ -157,10 +159,10 @@ public struct Reply: Codable {
     public let credentialReadable: Bool?
     public let lockToken: String?
     public init(state: String? = nil, message: String, accessibility: Bool? = nil, credentialReadable: Bool? = nil, lockToken: String? = nil) {
-        v = 1; ok = true; self.state = state; self.message = message; error = nil; helperVersion = "0.3.17"; self.accessibility = accessibility; self.credentialReadable = credentialReadable; self.lockToken = lockToken
+        v = 1; ok = true; self.state = state; self.message = message; error = nil; helperVersion = Release.version; self.accessibility = accessibility; self.credentialReadable = credentialReadable; self.lockToken = lockToken
     }
     public init(code: String, message: String) {
-        v = 1; ok = false; state = nil; self.message = nil; error = ErrorBody(code: code, message: message); helperVersion = "0.3.17"; accessibility = nil; credentialReadable = nil; lockToken = nil
+        v = 1; ok = false; state = nil; self.message = nil; error = ErrorBody(code: code, message: message); helperVersion = Release.version; accessibility = nil; credentialReadable = nil; lockToken = nil
     }
 }
 
@@ -276,10 +278,13 @@ public enum SkillSelection {
     }
 }
 public enum SkillPlan {
-    public enum Action: Equatable { case create, skip, replace }
-    public static func action(existing: Data?, new: Data) -> Action {
+    public enum Action: Equatable { case create, skip, upgrade, replace }
+    /// `earlierRelease` means `existing` is exactly a skill an earlier release installed, so it
+    /// holds no user edits and needs neither confirmation nor a backup.
+    public static func action(existing: Data?, new: Data, earlierRelease: Bool = false) -> Action {
         guard let existing else { return .create }
-        return existing == new ? .skip : .replace
+        if existing == new { return .skip }
+        return earlierRelease ? .upgrade : .replace
     }
 }
 

@@ -83,6 +83,17 @@ enum Transport {
         throw timedOut()
     }
     static func request(_ command: String, noCover: Bool = false, lockToken: String? = nil, forceLock: Bool = false) throws -> Reply {
+        // A helper reports its version only after it has acted. Unlock and probe can unlock the Mac,
+        // so confirm the version with a status request first (it reads no credential): a helper left
+        // running from an older release must not unlock and hand back a token this CLI would discard.
+        if Request.grantsAccess(command) { _ = try exchange(Request("status")) }
+        let reply = try exchange(Request(command, noCover: noCover, lockToken: lockToken, forceLock: forceLock))
+        if command == "unlock", reply.error?.code == "usage" {
+            throw SparekeyError("The installed helper does not support covered unlocks. Run 'sparekey setup' to update it.", code: "helper_version_mismatch")
+        }
+        return reply
+    }
+    private static func exchange(_ request: Request) throws -> Reply {
         try Paths.checkedDirectory(Paths.base, create: false)
         try Paths.checkedDirectory(Paths.run, create: false)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -91,11 +102,11 @@ enum Transport {
         configure(fd, seconds: 20)
         try address { try connectPeer(fd, address: $0, length: $1) }
         try verifyPeer(fd)
-        try send(Request(command, noCover: noCover, lockToken: lockToken, forceLock: forceLock), to: fd)
+        try send(request, to: fd)
         let reply = try JSONDecoder().decode(Reply.self, from: receive(fd))
-        guard reply.v == 1, reply.helperVersion == "0.3.17" else { throw SparekeyError("Helper version differs. Run 'sparekey setup'.", code: "helper_version_mismatch") }
-        if command == "unlock", reply.error?.code == "usage" {
-            throw SparekeyError("The installed helper does not support covered unlocks. Run 'sparekey setup' to update it.", code: "helper_version_mismatch")
+        guard reply.v == 1, reply.helperVersion == Release.version else {
+            throw SparekeyError("The running helper is \(reply.helperVersion), but this sparekey is \(Release.version). Run 'sparekey setup' in a local terminal to finish the upgrade.",
+                                code: "helper_version_mismatch")
         }
         return reply
     }

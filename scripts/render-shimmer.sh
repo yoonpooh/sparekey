@@ -7,5 +7,5 @@ fi
 cd "$(dirname "$0")/.."
 output="${1:-/tmp/sparekey-shimmer-evidence}"
 mkdir -p "$output"
-swiftc -o "$output/render-shimmer" Sources/sparekey/CoverLayout.swift Sources/sparekey/CoverShimmer.swift Sources/sparekey/EmbeddedLogo.swift scripts/render-shimmer/main.swift
+swiftc -o "$output/render-shimmer" Sources/sparekey/CoverLayout.swift Sources/sparekey/CoverShimmer.swift Sources/sparekey/SparekeyMark.swift scripts/render-shimmer/main.swift
 "$output/render-shimmer" "$output" "${2:-}"

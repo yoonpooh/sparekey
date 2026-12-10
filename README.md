@@ -1,197 +1,107 @@
-# Sparekey
+![Sparekey lets your AI agent unlock your Mac, do the work, and lock it again](docs/assets/banner.png)
 
-A macOS CLI that lets an AI agent unlock your logged-in session and relock it after a task.
-
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+Sparekey is a macOS CLI that lets an AI agent unlock your own logged-in Mac, hide the screen while it works, and lock the Mac again when the task ends.
 
 English · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md)
 
-![Sparekey cover on a Mac display](docs/assets/cover.png)
+## How it works
 
-## Features
+1. The agent runs `sparekey unlock`. A signed helper running as you verifies the lock screen, enters the password saved in your login Keychain, and covers your displays.
+2. The agent works under the cover. Its screenshots see the desktop; anyone at the Mac sees the cover.
+3. The agent runs `sparekey lock` with the token from its unlock. If you come back first, choose **Take Control** and confirm with Touch ID or your password. The screen returns to you and the agent can no longer relock the Mac.
 
-- Unlocks your own logged-in session with a password stored in your login Keychain.
-- Verifies the console account and lock-screen password field before submitting the password at most once per attempt.
-- Covers physical displays by default while allowing agent input and screen capture underneath.
-- Keeps the display awake for up to 60 minutes, ending the hold on relock or authenticated takeover.
-- Returns a task token for relocking, with revocation when the user takes control.
-- Includes standalone skills for Codex and Claude Code, and JSON output for scripts.
-
-Sparekey depends on the lock screen's Accessibility layout. The package targets macOS 13 and later; that deployment target does not establish runtime compatibility with every macOS release.
+![The Sparekey cover while an agent works](docs/assets/cover.png)
 
 ## Requirements
 
-- macOS 13 or later with your own desktop session already logged in.
-- Xcode Command Line Tools with Swift 5.9 or later to build from source, including the Homebrew formula's source build.
-- A local interactive terminal on the unlocked Mac for setup and uninstall. Run as your regular user, without `sudo`.
-- Accessibility permission for the installed helper and access to your login Keychain.
-- Homebrew if you use the Homebrew installation method.
+- macOS 13 or later, with your own account already logged in. Sparekey cannot unlock FileVault at startup, log anyone in, or unlock another account.
+- Xcode Command Line Tools with Swift 5.9 or later. Homebrew builds Sparekey from source.
+- A local terminal on the unlocked Mac for setup. Run it as your regular user, without `sudo`.
 
-An Apple Developer account is not required. Sparekey cannot unlock FileVault at startup, log in a logged-out user, or unlock another account. It does not provide remote access.
-
-## Installation
-
-With Homebrew:
+## Install
 
 ```sh
 brew install yoonpooh/tap/sparekey
-```
-
-Or build from this repository:
-
-```sh
-git clone https://github.com/yoonpooh/sparekey.git
-cd sparekey
-swift build -c release
-.build/release/sparekey setup --skill codex
-```
-
-Setup installs a signed helper at `~/Library/Application Support/sparekey/bin/sparekey`.
-For a source installation, add that binary's directory to your `PATH`, or create a link in a directory already on your `PATH`:
-
-```sh
-mkdir -p "$HOME/.local/bin"
-ln -s "$HOME/Library/Application Support/sparekey/bin/sparekey" "$HOME/.local/bin/sparekey"
-```
-
-The link command requires that its destination does not already exist. Ensure `~/.local/bin` is on your shell's `PATH` before using `sparekey` by name.
-
-The [Homebrew formula in this repository](packaging/homebrew/sparekey.rb) is a packaging template with a placeholder release checksum. Do not install that local file as a release formula.
-
-## Quick start
-
-For a Homebrew installation, run setup in your own local terminal while the Mac is unlocked:
-
-```sh
-sparekey setup --skill codex
-```
-
-Choose `--skill claude`, `--skill claude,codex`, or `--no-skill` as appropriate. Without either selection option, setup asks which skills to install.
-Setup creates or reuses a local signing identity, signs the helper, saves the login password when needed, and starts a per-user LaunchAgent.
-Enter your password only at the hidden terminal prompts. If macOS asks to use the signing key, choose **Allow**, not **Always Allow**.
-Follow setup's instructions to enable Accessibility for the helper.
-
-Check the installation and current state:
-
-```sh
+sparekey setup
 sparekey doctor
-sparekey status --json
 ```
 
-The installed skill guides the agent through status, probe, unlock, and cleanup. Start a new agent conversation after installing or updating a skill.
-For a manual task on a locked Mac:
+Setup signs a helper copy, saves your login password in your login Keychain, starts a per-user LaunchAgent, and asks which agent skills to install. Pass `--skill codex`, `--skill claude`, `--skill claude,codex`, or `--no-skill` to skip the question.
+Type the password only at setup's hidden prompts. If macOS asks to use the signing key, choose **Allow**, not **Always Allow**. When setup asks, turn on the helper under System Settings > Privacy & Security > Accessibility.
+
+`sparekey doctor` ends with `All checks passed.` when the agent can use Sparekey. Start a new agent conversation so it loads the skill.
+
+To build from source instead, run `swift build -c release` in a clone of this repository, then `.build/release/sparekey setup`. Setup installs the helper at `~/Library/Application Support/sparekey/bin/sparekey`; link it into a directory on your `PATH` to run `sparekey` by name.
+
+## Upgrade from 0.3.17
+
+```sh
+brew upgrade sparekey
+sparekey setup
+sparekey doctor
+sparekey --version
+```
+
+Until you run setup, commands fail with `helper_version_mismatch` because the background helper is still 0.3.17. Setup replaces it, signed with the same identity as before; if you first set up with `--identity NAME`, pass that option again.
+When the helper can still read your saved password, setup keeps it without asking. If setup shows Accessibility as not enabled, follow its prompt.
+Skills that 0.3.17 installed update without a question. A skill you edited asks first and keeps `SKILL.md.bak`.
+The upgrade is done when doctor ends with `All checks passed.` and the version reads `sparekey 2.0.0`. Start a new agent conversation afterwards.
+
+## Use
+
+The installed skill tells the agent when to unlock and how to clean up. To run it by hand on a locked Mac:
 
 ```sh
 sparekey probe --json
 sparekey unlock --json
-```
-
-Check each result before continuing. `probe` wakes the display and verifies the login field without reading or submitting the password. A wake during the password grace period can return `state: "unlocked"` with a `lockToken`; in that case, retain that token and skip `unlock`.
-Otherwise, a successful unlock can return the token. Keep it private and use the returned value for task cleanup:
-
-```sh
 sparekey lock --lock-token "$TASK_LOCK_TOKEN" --json
 ```
 
-`TASK_LOCK_TOKEN` above is a placeholder shell variable for the returned token, not a setting read by Sparekey. Do not relock a session you found already unlocked unless this task has valid relock authority.
-On `relock_revoked`, leave the Mac as it is. Never use `--force` to bypass task cleanup restrictions.
+`probe` wakes the display and checks the login field without touching the password. A successful `unlock` returns a `lockToken`; keep it private and pass it to `lock` when the task ends. If `probe` already returns `state: "unlocked"` with a token, skip `unlock`.
+`TASK_LOCK_TOKEN` is a placeholder for that token, not a setting. Do not relock a Mac you found unlocked, never use `--force` for task cleanup, and on `relock_revoked` leave the Mac as it is.
 
-## Configuration
+The [CLI reference](docs/CLI.md) lists every command, option, JSON field, and exit code. Options replace a configuration file: `unlock --no-cover` skips the cover once, `setup --reset-password` replaces the saved password, and `sparekey skill install --agent codex` adds a skill later.
 
-Configuration uses CLI options rather than a user configuration file. See the [CLI reference](docs/CLI.md) for all public commands and options.
+## Safety
 
-| Item | Location or option |
-| --- | --- |
-| Signed helper | `~/Library/Application Support/sparekey/bin/sparekey` |
-| LaunchAgent | `~/Library/LaunchAgents/io.github.yoonpooh.sparekey.helper.plist` |
-| Runtime socket | `~/Library/Application Support/sparekey/run/control.sock` |
-| Safety state | `~/Library/Application Support/sparekey/state.json` |
-| Codex skill | `~/.agents/skills/sparekey/SKILL.md` |
-| Claude Code skill | `~/.claude/skills/sparekey/SKILL.md` |
-| Existing signing identity | `setup --identity NAME` |
-| Replace saved password | `setup --reset-password` |
-| Disable the default cover for one unlock | `unlock --no-cover` |
+Read the [security policy](SECURITY.md) before installing.
 
-Install a skill later with `sparekey skill install --agent codex` or `--agent claude`.
-Customized skills require confirmation or `--force`; replacement creates `SKILL.md.bak` and refuses to overwrite an existing backup.
-Migration of a legacy Sparekey plugin requires Codex CLI and verifies removal before writing the standalone skill. Fresh installations do not require Codex CLI.
-
-### Upgrade and uninstall
-
-After `brew upgrade sparekey` or rebuilding the binary, run `sparekey setup` locally to refresh the signed helper and skills. Setup reuses the saved credential when it remains readable.
-
-Run `sparekey uninstall` from a local interactive terminal to remove the helper, saved credential, LaunchAgent, runtime files, and matching Sparekey-written skills.
-It keeps the signing identity, the Accessibility entry, customized skills, and any link you created in `~/.local/bin`. Remove those separately if needed. A Homebrew-installed CLI also remains until you remove its formula.
-
-## CLI reference
-
-```sh
-sparekey --help
-sparekey help unlock
-sparekey --version
-```
-
-The [CLI reference](docs/CLI.md) lists exact command syntax, accepted options, JSON fields, exit codes, and relock rules. Running `sparekey` without arguments shows help.
-
-## How it works
-
-The CLI sends requests over a private Unix socket to a signed helper running as your user through launchd. Both ends check the peer's user ID.
-The helper checks the console session, Apple-signed `loginwindow`, account label, and secure password field before reading the saved password from the login Keychain.
-It submits at most once per attempt. A persistent 30-second limiter and a circuit breaker restrict further attempts after an unconfirmed submission.
-
-The default cover is placed beneath the lock screen before password submission. **Unlock Mac** requires fresh macOS authentication to reveal the display and revoke task relock authority.
-Tokens also expire when the hold ends, a system lock event occurs, or the helper restarts. The 60-minute limit ends the display hold; it is not a scheduled lock command.
-
-See the [agent skill](skills/sparekey/SKILL.md) for the agent workflow.
-
-## Security notes
-
-Read the [security policy](SECURITY.md) before installation.
-
-- Any process running as your user can ask the helper to unlock. Use a trusted personal account.
-- The cover hides physical displays; it does not lock the Mac or prevent blind physical input. Screen captures omit it.
-- Sparekey listens on a local socket, not the network. It cannot protect against malware already running as you.
-- Never put a login password in chat, command arguments, environment variables, or documentation. Keep task tokens out of logs and saved reports.
-- Do not loop failed unlocks or bypass account and field verification. Report vulnerabilities privately as described in the security policy.
+- Any process running as you can ask the helper to unlock, so use Sparekey only on a trusted personal account. It listens on a private local socket, never the network.
+- The helper checks the console session, Apple-signed `loginwindow`, account name, and secure password field before it reads the password, and submits at most once per attempt. A 30-second limiter and a circuit breaker stop repeated attempts.
+- The cover hides your displays but is not a lock; someone at the Mac can still type blindly. Tokens also end when the 60-minute display hold ends, the Mac locks, or the helper restarts.
+- Never put your login password in chat, command arguments, or environment variables, and keep lock tokens out of logs.
 
 ## Troubleshooting
 
-Start with `sparekey doctor`. It checks installation and permissions, not whether the current lock-screen layout can be unlocked.
+Start with `sparekey doctor`. It checks the installation and permissions, not whether the current lock screen can be unlocked.
 
-| Result | Action |
+| Code | What to do |
 | --- | --- |
 | `not_set_up`, `helper_not_running`, `helper_version_mismatch` | Run `sparekey setup` in a local terminal. |
-| `accessibility_missing` | Enable the installed helper under System Settings > Privacy & Security > Accessibility, then rerun setup. |
-| `credential_unavailable` | Rerun setup locally and enter the password if prompted. |
-| `breaker_tripped`, `unlock_not_confirmed` | Stop attempts. If the saved password is stale, run `sparekey setup --reset-password` locally. |
-| `rate_limited` | Attempts are limited to one per 30 seconds. Do not retry in a loop. |
-| `login_account_mismatch` | Stop. The visible account label does not match the current user. |
-| `login_window_unsupported`, `field_not_ready` | Inspect the specific error and lock-screen state. Do not type into an unverified field. |
-| `relock_revoked` | Leave the current state unchanged. Do not fall back to `lock --force`. |
-| `display_sleep_not_confirmed` | Locking may have succeeded even though display sleep was not confirmed. Read `status` before deciding what to do next. |
+| `accessibility_missing` | Turn on the helper under Privacy & Security > Accessibility. If it is already on, remove it, add it again, and rerun setup. |
+| `credential_unavailable` | Rerun setup locally and enter the password if asked. |
+| `breaker_tripped`, `unlock_not_confirmed` | Stop. If your password changed, run `sparekey setup --reset-password` locally. |
+| `rate_limited` | Wait 30 seconds. Do not retry in a loop. |
+| `login_account_mismatch`, `login_window_unsupported`, `field_not_ready` | Stop and read the error. Nothing is typed into an unverified field. |
+| `relock_revoked` | You took control. Leave the Mac as it is. |
+| `display_sleep_not_confirmed` | The Mac may already be locked. Check `sparekey status` before doing anything else. |
 
-Sparekey selects the unique login window and ignores only explicitly empty, nonmodal auxiliary windows with no AX actions. It also accepts the empty companion login window from [#9](https://github.com/yoonpooh/sparekey/issues/9) beside a populated one, which still needs full verification. Unknown or interactive extra windows still block unlock. Layout errors include bounded AX metadata without reading window titles or password values. They do not identify the cause as Force Quit Applications, and the helper never closes windows. The [agent skill](skills/sparekey/SKILL.md) describes the narrowly scoped dialog recovery and the native macOS CUA API to inspect it. A failed probe does not mean a password was submitted.
+The [agent skill](skills/sparekey/SKILL.md) covers the narrow dialog recovery the agent may try. A failed probe never submits a password.
+
+## Uninstall
+
+Run `sparekey uninstall` in a local terminal, then `brew uninstall sparekey`. Uninstall removes the helper, saved password, LaunchAgent, runtime files, and skills Sparekey installed. It keeps the signing identity, the Accessibility entry, and skills you edited.
 
 ## Development
 
-From the repository root:
-
 ```sh
-swift build
-swift test
-swift build -c release
-python3 scripts/embed-agent-assets.py --check
+scripts/check.sh
+python3 scripts/render-assets.py
 ```
 
-`Package.swift` defines the `sparekey` executable, `SparekeyCore` library target, and core and transport test targets.
-The embedded asset check detects drift between the agent skill and its generated Swift file.
+`scripts/check.sh` runs every CI check without touching the installed helper or the lock state. Rerun `scripts/render-assets.py` after changing the key mark, cover, or banner; it redraws the images in `docs/assets` from the same code the helper uses. The [shimmer renderer](scripts/render-shimmer/README.md) samples the cover animation offscreen. The [signing spike](scripts/spike/README.md) changes local Keychain and LaunchAgent state, so run it only on purpose.
 
-Additional tools have their own instructions:
-
-- [Shimmer renderer](scripts/render-shimmer/README.md) produces offscreen artwork and animation frames without operating the helper.
-- [Local signing spike](scripts/spike/README.md) tests signing, Accessibility, and Keychain behavior. It changes local Keychain and LaunchAgent state, so run it only deliberately.
-
-See the [changelog](CHANGELOG.md) for release history. The lock-screen interaction approach was informed by [Cindy](https://github.com/makecindy/cindy); Sparekey is an independent implementation.
+See the [changelog](CHANGELOG.md) for release history. The lock-screen approach was informed by [Cindy](https://github.com/makecindy/cindy); Sparekey is an independent implementation.
 
 ## License
 

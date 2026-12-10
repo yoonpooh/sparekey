@@ -38,13 +38,13 @@ When `state` is `locked`:
 
 For a covered unlock, the helper places a black cover beneath the lock screen before password submission, so it is already in place when the lock screen dismisses. It is intentionally invisible in screenshots, and clicks and typing still reach the apps underneath. The helper keeps the display awake until `sparekey lock` or 60 minutes, whichever comes first, so idle display sleep does not relock the Mac mid-task.
 
-A later locked state alone is not evidence of user takeover. If desktop work is still authorized, there is no evidence of user takeover or a request to stay locked, and no earlier failed unlock or `relock_revoked` stop applies, discard the previous lock token and repeat the steps above once for this lock, then continue the task. This also applies to a new desktop request after the agent's own cleanup lock. Do not loop unlock attempts if the Mac locks again before desktop work can resume. If the user took control through the cover's Unlock Mac button or otherwise explicitly stopped desktop access, leave the Mac as it is unless the user explicitly authorizes resuming desktop work.
+A later locked state alone is not evidence of user takeover. If desktop work is still authorized, there is no evidence of user takeover or a request to stay locked, and no earlier failed unlock or `relock_revoked` stop applies, discard the previous lock token and repeat the steps above once for this lock, then continue the task. This also applies to a new desktop request after the agent's own cleanup lock. Do not loop unlock attempts if the Mac locks again before desktop work can resume. If the user took control through the cover's Take Control button or otherwise explicitly stopped desktop access, leave the Mac as it is unless the user explicitly authorizes resuming desktop work.
 
 Never retry a failed unlock, type a password through UI automation, ask for the password in chat, or restart the helper to get around its limits.
 
 ## 3. Relock when done
 
-If this task received a `lockToken`, run `sparekey lock --lock-token TOKEN --json` after the last GUI action and before the final response, including failure or abandonment. Never use a token from another task, and never fall back to tokenless `lock` or `lock --force`. Tokenless lock is rejected; `lock --force` is only for an explicit user request to lock the Mac, never task cleanup. The helper invalidates authority when the user authenticates through the cover Unlock Mac button, an external screen lock is observed, or the display hold ends. A subsequent manual unlock does not restore it. If `error.code` is `relock_revoked`, leave the Mac as it is and do not retry, unlock, or obtain another token unless the user explicitly authorizes resuming desktop work. A successful lock also turns off the displays. If `error.code` is `display_sleep_not_confirmed`, the Mac may already be locked; check status and report that display sleep was not confirmed without retrying the lock. A successful lock response confirms the locked state.
+If this task received a `lockToken`, run `sparekey lock --lock-token TOKEN --json` after the last GUI action and before the final response, including failure or abandonment. Never use a token from another task, and never fall back to tokenless `lock` or `lock --force`. Tokenless lock is rejected; `lock --force` is only for an explicit user request to lock the Mac, never task cleanup. The helper invalidates authority when the user authenticates through the cover's Take Control button, an external screen lock is observed, or the display hold ends. A subsequent manual unlock does not restore it. If `error.code` is `relock_revoked`, leave the Mac as it is and do not retry, unlock, or obtain another token unless the user explicitly authorizes resuming desktop work. A successful lock also turns off the displays. If `error.code` is `display_sleep_not_confirmed`, the Mac may already be locked; check status and report that display sleep was not confirmed without retrying the lock. A successful lock response confirms the locked state.
 
 Do not relock when the Mac was already unlocked at the start, the user asked to keep it unlocked, a request was only to unlock, or another known task is still using the screen.
 
@@ -82,4 +82,22 @@ After the identified dialog is confirmed closed, rerun `sparekey probe --json` o
 
 Sparekey cannot help with FileVault startup, logged-out sessions, other accounts, or a sleeping Mac that is unreachable.
 """# + "\n"
+    /// SHA-256 of skills that earlier releases installed; setup replaces them without asking.
+    static let earlierReleaseSHA256: Set<String> = [
+        "9599633bd8296c7192892535413c6c6e00a049f80389975c53c0fa5aa214a28e",
+        "7645a8f0065f1ba9c76fe0347e30637d84c99d4fead0439b6d43bd6782ae5942",
+        "801daac48dff9389d8cf4b5c7c8206432369c169b9f8d8d2784b78a74e5eb328",
+        "8632b8955b13dd71594a9c5dd4f0805a9063fdd201d316f14e7f2a0d7c8357b9",
+        "6fa0ed1aaefdfd4e0e704045afd960448f825be92fedd6e7de4c894c08852fb3",
+        "a0bb55ae04c33f9e97403d6753d8c06898b6ee613fb7bdaa6a9e3682c08c2423",
+        "be23a2f33ac96dd74251c09432ddf67737af66d1bdc9b91d5bee8dd9b08b8ebf",
+        "628e4bfc3ecaf974dfee1efe729654509830eea48e5ee141b40df137d1bee6be",
+        "763ced7646423fbe3f985a4bc5d9f7e08b684c9e2bbda7c77a34454359c13cfd",
+        "0f8880cc1058c320244e250a7a7b171b804af19ffc1fbf67f3c4b43808d1dd9e",
+        "ff2fc618f29c32c0d94e904ae9b43f713d01ad06b7bcfbe425f06fb7ecc8599b",
+        "40bfc97fe537b8ce03fd40a9fd99d8376c66fac0b207995031abdc7129c34d1e",
+        "a26dfdd5340c27143ec162df992cbc73fdd245d2ee94d03a51e6978539afbf84",
+        "d57af0c71facb29707921abd9cc31489f27dd09eb0306bce41c87c1bd9a4a32e",
+        "25938a2ec0a2709cee96bb7afd1bb62c38d0617667573af89ac968ff1ac0ec63",
+    ]
 }

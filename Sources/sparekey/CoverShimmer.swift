@@ -65,12 +65,15 @@ final class CoverShimmerLayer: CALayer {
 
 final class CoverArtworkView: NSView {
     let shimmerLayer = CoverShimmerLayer()
+    let primary: Bool
     private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
-    override init(frame frameRect: NSRect) {
+    // Only the main display, which holds the button, carries the title shimmer.
+    init(frame frameRect: NSRect, primary: Bool = true) {
+        self.primary = primary
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.addSublayer(shimmerLayer)
+        if primary { layer?.addSublayer(shimmerLayer) }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(accessibilityOptionsChanged),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
@@ -81,13 +84,15 @@ final class CoverArtworkView: NSView {
     deinit { NSWorkspace.shared.notificationCenter.removeObserver(self) }
 
     override func draw(_ dirtyRect: NSRect) {
-        CoverLayout.drawArtwork(in: bounds, titleColor: .white.withAlphaComponent(reduceMotion ? 1 : 0.78))
+        CoverLayout.drawArtwork(in: bounds, primary: primary,
+                                titleColor: .white.withAlphaComponent(reduceMotion || !primary ? 1 : 0.78))
     }
 
     override func layout() {
         super.layout()
-        shimmerLayer.updateGeometry(titleRect: CoverLayout.titleFrame(in: bounds),
-                                    scale: window?.backingScaleFactor ?? 2)
+        if primary {
+            shimmerLayer.updateGeometry(titleRect: CoverLayout.titleFrame(in: bounds), scale: window?.backingScaleFactor ?? 2)
+        }
         updateAnimation()
     }
 
@@ -123,6 +128,6 @@ final class CoverArtworkView: NSView {
     }
 
     private func updateAnimation() {
-        shimmerLayer.setAnimating(!reduceMotion && window != nil && !isHiddenOrHasHiddenAncestor)
+        shimmerLayer.setAnimating(primary && !reduceMotion && window != nil && !isHiddenOrHasHiddenAncestor)
     }
 }

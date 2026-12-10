@@ -15,7 +15,7 @@ Brackets indicate optional arguments. `TOKEN` and `NAME` are placeholders.
 | `sparekey probe` | `--json` | Wake and verify the login field without reading or submitting the password. Can unlock during the password grace period. |
 | `sparekey setup` | `--identity NAME`, `--reset-password`, `--skill TARGETS`, `--no-skill` | Install or refresh the signed helper, saved credential, and selected skills. Requires a local interactive terminal. |
 | `sparekey doctor` | `--json` | Check installation, signature, helper, Accessibility, credential readability, and skills. |
-| `sparekey skill install` | `--agent AGENT`, `--force` | Install a standalone agent skill. Without `--agent`, prompt for a selection. |
+| `sparekey skill install` | `--agent AGENT`, `--force` | Install or update a standalone agent skill. Without `--agent`, prompt for a selection. |
 | `sparekey uninstall` | None | Remove the managed installation and matching skills. Requires a local interactive terminal. |
 | `sparekey help [command]` | None | Show help. Also available as `--help`, `-h`, or `<command> --help`. |
 | `sparekey version` | None | Print the version. Also available as `--version`. |
@@ -29,7 +29,7 @@ Running `sparekey` without arguments shows help. Internal helper and test comman
 - `AGENT` accepts one of `claude` or `codex`.
 - `setup --identity NAME` uses an existing code-signing identity. Without it, setup creates or reuses `sparekey local signing` in the login Keychain.
 - `setup --reset-password` replaces the saved credential. Passwords are entered at hidden local prompts, never through a CLI option.
-- `skill install --force` backs up and replaces a differing skill without interactive confirmation. An existing `SKILL.md.bak` blocks replacement.
+- A skill that an earlier release installed is updated without confirmation or backup. `skill install --force` backs up and replaces an edited skill without interactive confirmation. An existing `SKILL.md.bak` blocks that replacement.
 - `setup` does not accept `--force`. The only commands accepting `--force` are `skill install` and `lock`, with different meanings.
 
 ### Relock authority
@@ -37,7 +37,7 @@ Running `sparekey` without arguments shows help. Internal helper and test comman
 `lock --lock-token TOKEN` requires a valid UUID token returned by `unlock --json`, or by `probe --json` when waking during the password grace period.
 A successful command does not always return a token. A session that was already unlocked does not grant new relock authority.
 
-Keep the token only for the current task. Authenticated takeover through **Unlock Mac**, a system lock event, the end of the display hold, or a helper restart invalidates it.
+Keep the token only for the current task. Authenticated takeover through the cover's **Take Control** button, a system lock event, the end of the display hold, or a helper restart invalidates it.
 On `relock_revoked`, leave the Mac as it is.
 
 `lock --force` is for an explicit manual lock request. Agents must never use it as a cleanup fallback.
