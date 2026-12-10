@@ -1,278 +1,71 @@
 # Sparekey design
 
-Status: design notes through v0.2. Supersedes the `unlock` MVP (github.com/yoonpooh/unlock).
+Why Sparekey is built the way it is. Command syntax lives in the [CLI reference](CLI.md),
+the agent workflow in the [agent skill](../skills/sparekey/SKILL.md), and exact paths,
+codes, and timings in `Sources/`. `scripts/check.sh` keeps the docs honest about them.
 
 ## Purpose
 
-Sparekey lets an AI agent that needs computer use or browser use unlock the
-current user's already logged-in, locked Mac, do its work, and lock it again.
+Let an AI agent unlock the current user's already logged-in, locked Mac, do its work, and lock it again.
 
-Non-goals: FileVault preboot, logged-out sessions, other users' accounts,
-password recovery, remote access, or waking an unreachable Mac.
+Non-goals: FileVault preboot, logged-out sessions, other users' accounts, password recovery,
+remote access, or waking an unreachable Mac.
 
-## Constraints that drive the design
+## Constraints
 
-- **No Apple Developer ID.** Prebuilt binaries cannot be notarized, so
-  distribution builds from source on the user's Mac.
-- **Code identity must be stable.** The Accessibility (TCC) grant and the
-  Keychain item ACL are bound to the helper's code signature. An ad-hoc
-  signature changes on every build, which would force a re-grant after every
-  upgrade.
-- **Data-protection keychain and `SMAppService` need an Apple team.** Without
-  one, an app bundle buys little. v0.1 is a plain CLI with a launchd agent and
-  the legacy file-based login keychain.
-
-## Distribution
-
-- Homebrew tap `yoonpooh/tap`, formula `sparekey`, built from a tagged source
-  tarball with `swift build -c release`. Caveats tell the user to run
-  `sparekey setup`.
-- No npm, cask, or app bundle in v0.1. Revisit if a Developer ID is obtained;
-  then a notarized cask becomes the preferred channel.
-
-## Install layout
-
-The Homebrew binary is only a client. Everything that needs a stable code
-identity lives in one per-user location owned by `setup`:
-
-```text
-~/Library/Application Support/sparekey/
-  bin/sparekey          helper copy, signed with the local identity
-  run/control.sock      0600, directory 0700
-  state.json            attempt limiter, circuit breaker, signer certificate SHA-1
-~/Library/LaunchAgents/io.github.yoonpooh.sparekey.helper.plist
-```
-
-- Signing identifier: `io.github.yoonpooh.sparekey`.
-- LaunchAgent label: `io.github.yoonpooh.sparekey.helper`, `ProgramArguments`
-  pointing at the stable copy, `LimitLoadToSessionType = Aqua`.
-- Keychain item: generic password, service `io.github.yoonpooh.sparekey`,
-  account `uid:<uid>`, ACL trusting only the stable helper copy.
+- **No Apple Developer ID.** Binaries cannot be notarized, so Homebrew builds from source on the user's Mac.
+  A notarized cask becomes the preferred channel if a Developer ID is ever obtained.
+- **Code identity must be stable.** The Accessibility grant and the Keychain item ACL bind to the helper's
+  code signature. An ad-hoc signature changes on every build and would force a re-grant after each upgrade.
+- **No Apple team.** The data-protection keychain and `SMAppService` need one, so the helper is a plain CLI
+  with a launchd agent and the legacy file-based login keychain. The Homebrew binary is only a client;
+  everything that needs a stable identity is a copy that `setup` owns and signs.
 
 ## Local signing identity
 
-`setup` creates, once, a self-signed code-signing certificate named
-`sparekey local signing` and signs the helper copy with it. Rebuilds signed by
-the same certificate keep the same designated requirement, so TCC and the
-Keychain ACL should keep trusting the helper across upgrades.
+`setup` signs the stable copy with a self-signed certificate, so rebuilds keep the same designated
+requirement and keep their Accessibility grant and Keychain ACL.
+[The signing spike](../scripts/spike/README.md) tests that assumption, and setup must still recover from a lost grant.
 
-This assumption is unverified; the spike below tests it. v0.1 ships without
-waiting for it, so setup must detect and recover from a lost grant or ACL.
+- Users choose **Allow**, never **Always Allow**, at the signing prompt. A process that can sign silently
+  with this key could build a binary the credential ACL trusts and read the password.
+  The private key is imported non-extractable with an empty trusted-app list for this reason.
+- The login keychain also partitions the item by the creating binary's `cdhash`, so a re-signed helper
+  cannot read it. The old helper hands the password to the new copy over an XPC service where both ends
+  require the pinned leaf certificate. It answers only while the Mac is unlocked, and the new copy saves the
+  password only after OpenDirectory verifies it. This grants nothing beyond what the ACL already trusts.
 
-- The identity lives in the login keychain. Its private key ACL does not
-  pre-trust `/usr/bin/codesign`, so each signing asks the user to allow key
-  use. Setup imports the PKCS#12 with `SecItemImport` using an empty trusted-app
-  list and a sensitive, non-extractable private key. Users choose **Allow**,
-  never **Always Allow**, at the signing prompt. A process that can sign
-  silently with this key could build a binary the credential ACL trusts and
-  read the password.
-- `sparekey setup --identity <name>` signs with an existing identity instead,
-  for example a free Apple ID personal-team "Apple Development" certificate.
-- The credential ACL survives a rebuild (it matches the designated
-  requirement), but the login keychain also partitions the item by the
-  creating binary's `cdhash`, so a re-signed helper cannot read it. Before
-  restarting the helper, setup runs the new stable copy's hidden
-  `credential-handoff` command, stopped after about 30 seconds. It asks the running
-  helper over the LaunchAgent's XPC Mach service
-  `io.github.yoonpooh.sparekey.handoff`. Both connection ends set a
-  code-signing requirement of the identifier plus the leaf certificate hash,
-  which the helper captures at startup after verifying its running code, so
-  macOS checks each peer rather than a pid looked up later. The helper answers
-  only while the Mac is unlocked. The new copy saves the password only if
-  OpenDirectory verifies it, deleting and re-adding the item under its own
-  partition. This grants nothing beyond what the ACL already trusts: code
-  signed by the pinned key. If the add fails after the delete, the restarted
-  helper reports the credential unreadable and setup prompts as below.
-- If the handoff is unavailable (first install, a helper older than 0.1.2, or
-  `--reset-password`), setup asks for the password again instead of failing.
-- If Accessibility is missing after a refresh, setup offers to open the
-  Accessibility pane, reveal the stable copy, and recheck after a helper
-  restart; `doctor` prints the fix under the failing row.
-- Setup failures and captured tool output go to stderr; progress goes to stdout.
-- `doctor` fails only required checks. Skill targets that are not installed
-  are `skip`; an installed skill that differs, or an unsafe skill path, is `fail`. `--json` adds
-  `statuses` (`ok|warn|fail|skip`) beside the boolean `checks` map.
+## Safety invariants
 
-## Command surface
+Each of these exists because a failure would cost the user a failed login, a lockout, or their password.
 
-```text
-sparekey                 help (never unlocks)
-sparekey unlock          one password submission, verified
-sparekey lock            lock and verify; already locked is a no-op
-sparekey status          locked | unlocked
-sparekey probe           wake display, verify the secure field, no password
-sparekey setup           create/refresh identity, helper, credential, agent
-sparekey doctor          check install, signature, agent, permission, keychain
-sparekey skill install   --agent claude|codex [--force]
-sparekey uninstall       remove helper, credential, agent, runtime files
-sparekey help [command]  also --help, -h
-sparekey --version       also `version`
-```
+- Verify the console user, Apple-signed `loginwindow`, own-account label, a single secure password field,
+  and the Go button before any input. Fail closed on dialogs, user lists, recovery screens, or unknown layouts.
+- Submit the password at most once per request. No clipboard, no global typing, no Keychain UI.
+- The attempt limiter is persisted, so restarting the helper cannot bypass it.
+- An unconfirmed unlock trips a circuit breaker that only a local `sparekey setup` resets.
+  A stale saved password must not pile up failed logins.
+- No arguments means help. Unlock is always explicit.
+- Recovery on a hidden account label or a wake transition may sleep and wake the display or re-poll,
+  but never sends mouse or keyboard input, and the strict checks above still apply before any key is sent.
+- Only the task that unlocked may relock, with its token. User takeover through the cover, an external lock,
+  or the end of the display hold revokes that authority.
 
-- `--json` on `unlock`, `lock`, `status`, `probe`, `doctor`.
-- Exit codes: `0` success, `1` operational failure, `2` usage error.
-- JSON envelope, stdout only:
+## Awake hold
 
-```json
-{"ok":true,"command":"status","state":"locked","message":"locked"}
-{"ok":false,"command":"unlock","error":{"code":"rate_limited","message":"..."}}
-```
-
-- Stable error codes: `usage`, `not_set_up`, `helper_not_running`,
-  `helper_version_mismatch`, `no_console_session`, `accessibility_missing`,
-  `credential_unavailable`, `login_account_mismatch`, `login_window_unsupported`, `field_not_ready`,
-  `rate_limited`, `breaker_tripped`, `unlock_not_confirmed`,
-  `lock_not_confirmed`, `internal`.
-- Diagnostics go to stderr. Honor `NO_COLOR` and non-TTY output.
-
-## Helper protocol
-
-Newline-delimited JSON over the Unix socket, one request per connection:
-
-```json
-{"v":1,"command":"status"}
-{"v":1,"ok":true,"state":"locked","message":"locked","helperVersion":"0.2.1"}
-```
-
-Both sides check the peer UID. The client reports `helper_version_mismatch`
-and asks for `sparekey setup` when versions differ.
-
-The 0.2.0 CLI sends `v:2` for `unlock`, with a `noCover` flag. The helper also
-accepts old `v:1` unlock requests and covers them by default. An older helper
-rejects `v:2` before password submission; the CLI reports
-`helper_version_mismatch` and asks for `sparekey setup`.
-
-## Safety rules carried over from the MVP
-
-- Verify console user, Apple-signed `loginwindow`, own-account label, a single
-  `UserPasswordTextField` secure field, and `LUIBUTTON_GO` before any input.
-- Submit the password at most once per request. No clipboard, no global typing.
-- Fail closed on dialogs, user lists, recovery screens, or layout changes.
-- Never raise Keychain UI while reading (`SecKeychainSetUserInteractionAllowed(false)`).
-
-## Safety changes
-
-- **Persistent limiter.** The 30-second attempt interval lives in
-  `state.json`, so restarting the helper cannot bypass it. If the wall clock
-  moves backward, reset the timestamp instead of locking out indefinitely.
-- **Circuit breaker.** An unconfirmed unlock trips the breaker. Later unlocks
-  fail with `breaker_tripped` until the user runs `sparekey setup` locally.
-  This stops a stale saved password from piling up failed logins.
-- **Password check at setup.** Verify with `ODRecord.verifyPassword` before
-  saving. Whether this counts toward failed-login limits is unverified; it runs
-  once, interactively.
-- **No-arg is help.** Unlock must be requested explicitly.
-- **Awake hold.** Unlocking does not reset the HID idle time, so idle display
-  sleep would relock the Mac minutes into the task. After a confirmed unlock
-  the helper holds a `PreventUserIdleDisplaySleep` assertion. It is released
-  on `lock`, within 5 seconds of any other relock, after 60 minutes, or when
-  the helper exits. Sparekey does not lock on expiry: afterwards the Mac's own
-  display sleep and password settings apply again, so an agent that never
-  relocks leaves the Mac unlocked for up to an hour plus whatever those
-  settings allow. If creating the assertion fails, unlock still succeeds and
-  the message says the display could not be kept awake.
-- **Hidden account recovery.** If the awake login screen has no verified account
-  label after about 1.5 seconds, `prepare()` makes one bounded display
-  sleep/wake attempt with `pmset displaysleepnow` and remote user activity,
-  then polls again. It never sends mouse or keyboard input for this recovery.
-  An AX window recreated after wake is re-baselined only when the loginwindow
-  process identity is unchanged; all account and field checks still apply.
-- **Wake transition.** Waking a sleeping display can expose a transitional
-  loginwindow tree for a moment. During preparation only, an unsupported
-  layout is retried within the same bounded deadlines, and the account
-  recovery above waits for a verified layout. No input is sent until the
-  layout verifies, and password-field lookup and submission stay strict.
+Unlocking does not reset HID idle time, so idle display sleep would relock the Mac minutes into the task.
+The helper holds a display-sleep assertion for a bounded time instead. It does not lock on expiry:
+an agent that never relocks leaves the Mac to its own display-sleep and password settings afterwards.
 
 ## Physical cover
 
-For a covered unlock, the helper orders a borderless black panel on every
-display before reading the credential or submitting it. The lock screen stays
-above the panels until it dismisses. Panels exclude screen capture; the black
-panels pass mouse input through, while a separate small button panel accepts
-a click to authenticate with a fresh LocalAuthentication context. Successful device-owner authentication revokes task relock authority, releases the matching hold, and removes its cover without locking. Cancelled or stale authentication cannot reveal a later task. AppKit runs on the main thread, and socket and button
-operations share a serial queue. Failed unlocks remove the pending cover; a
-confirmed unlock binds it to the AwakeHold watcher token. Lock, external
-relock, and the hold deadline remove only the cover owned by that token.
+A covered unlock places black panels on every display before the password is read, so the desktop is never
+visible to someone at the Mac. Panels are excluded from screen capture and pass mouse input through, so the
+agent's screenshots and clicks still work. A separate button lets the person at the Mac take over with
+device-owner authentication, which revokes the task's relock authority.
 
 ## Lock method
 
-After confirming the lock, release AwakeHold before requesting `pmset displaysleepnow`, so the recovery watcher cannot wake the displays again. Verify that all online displays are asleep. A sleep failure is reported separately (`display_sleep_not_confirmed`); it never triggers another lock attempt. Skip display sleep if the user has already unlocked the session.
-
-Keep Control-Command-Q plus lock-state verification. The helper is signed
-with hardened runtime and no exception entitlements. The private fallback
-loads an Apple-signed system framework; AX and Keychain use Apple frameworks.
-An isolated hardened-runtime probe loaded the framework and resolved the
-fallback symbol. AX and Keychain still need a real signed-helper run. Whether the shortcut
-fails on non-US layouts or remapped shortcuts is unverified. If it does not
-lock within the timeout, the helper resolves `SACLockScreenImmediate` from
-`login.framework` with `dlopen` as a fallback, then verifies the lock state.
-
-## Setup and upgrade flow
-
-1. `sparekey setup` must run in a local interactive terminal, unlocked, not
-   over SSH, not as root.
-2. Create the local identity if missing.
-3. Copy the running binary to the stable path, sign with hardened runtime,
-   and verify identifier, selected certificate fingerprint, and runtime flag.
-4. Write the LaunchAgent plist, `bootout` then bounded-retry `bootstrap`.
-5. Ask the refreshed helper to `check`. An `ok:false` error aborts setup. If the
-   helper reports an unreadable credential or `--reset-password` was given,
-   the stable signed copy prompts once with echo off, verifies the password,
-   deletes and re-adds the item with a fresh ACL, restarts the helper, and
-   checks readability again. Otherwise keep the existing item.
-6. Pin the signing certificate in state.json and reset the circuit breaker.
-7. Prompt for skill targets (default: none) unless `--skill` or `--no-skill`
-   selects them explicitly. A skill failure warns without hiding the
-   Accessibility step.
-8. Print the Accessibility step for the stable path if not yet granted.
-
-After `brew upgrade`, rerunning `setup` refreshes the copy without asking for
-the password again.
-
-## Agent integration
-
-Codex and Claude Code share the standalone skill installer at
-`~/.agents/skills/sparekey/SKILL.md` and `~/.claude/skills/sparekey/SKILL.md`.
-Fresh installations need no Codex CLI or marketplace. The embedded skill is
-generated from `skills/sparekey/SKILL.md` by `scripts/embed-agent-assets.py`;
-use `--check` to detect stale output.
-
-For plugins registered by versions 0.3.0–0.3.3, compatibility cleanup uses
-Codex CLI to remove and verify the known local plugin before writing the skill.
-Only its marketplace entry is removed, after checking for concurrent changes.
-Other entries and metadata, source packages, and recovery backups are preserved.
-Removal failure leaves the skill unchanged; rerunning completes the migration.
-The CLI subprocess retains a bounded timeout and captured output. Fresh installs
-and doctor do not invoke it. Customized skills require confirmation or `--force`,
-with a non-overwriting `SKILL.md.bak`. Symlinks and foreign-owned paths are rejected.
-
-`doctor` checks both skill files using the existing JSON keys. `uninstall` removes
-only matching skill content and attempts legacy plugin cleanup, warning on failure.
-Command flags and the task-owned relock rule are unchanged. Start a new Codex
-thread after installation.
-
-## Signing spike
-
-Goal: prove a locally self-signed helper keeps its TCC grant and Keychain ACL
-across a rebuild.
-
-1. Create a throwaway self-signed code-signing identity.
-2. Build two probe binaries that differ in code, sign both with that identity
-   and identifier `io.github.yoonpooh.sparekey.spike`, and compare the
-   designated requirements.
-3. Install v1 at a fixed path. The user grants Accessibility to it manually.
-4. Run v1 through a temporary LaunchAgent: report `AXIsProcessTrusted()` and
-   save a dummy Keychain item that trusts only that path.
-5. Replace it with v2 at the same path. Run through the LaunchAgent again:
-   report `AXIsProcessTrusted()` and read the dummy item with user interaction
-   disabled.
-6. Record every authentication prompt seen.
-7. Clean up the identity, dummy item, agent, files, and TCC entry.
-
-Pass: v2 is trusted for Accessibility and reads the item without a prompt.
-
-## Roadmap
-
-- v0.1: spike, core port, commands above, tap formula, skill install, docs.
-- Later: lease with auto-relock, `run -- <cmd>`, npm launcher, notarized cask
-  once a Developer ID exists, MCP mode if agents need typed tools.
+Lock with Control-Command-Q and verify. If that does not lock in time, fall back to the private
+`SACLockScreenImmediate` from an Apple-signed framework. Whether the shortcut fails on non-US layouts or
+remapped shortcuts is unverified. Display sleep after a lock is reported separately and never retries the lock.
