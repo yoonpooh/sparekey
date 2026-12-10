@@ -228,7 +228,7 @@ enum Setup {
     static func steps(_ invocation: Invocation) throws {
         var warnings = 0
         let identity = invocation.identity ?? defaultIdentity
-        let (identityHash, created) = try step("Signing identity", "checking the login Keychain") { () throws -> (String, Bool) in
+        let (signerHash, created) = try step("Signing identity", "checking the login Keychain") { () throws -> (String, Bool) in
             let created = invocation.identity == nil ? try createIdentity() : false
             guard let hash = try identityHash(identity, loginOnly: invocation.identity == nil) else { throw SparekeyError("Signing identity not found: \(identity)") }
             return (hash, created)
@@ -240,7 +240,7 @@ enum Setup {
                     throw SparekeyError("An unrelated LaunchAgent occupies the target path.")
                 }
             }
-            try sign(identityHash)
+            try sign(signerHash)
         }
         Console.row(.ok, "Helper copy", "signed and verified")
         // Before the restart stops it, let the running helper hand the saved password to the new copy.
@@ -286,7 +286,7 @@ enum Setup {
         }
         try step("Safety state", "saving") {
             var state = (try? StateFile.read()) ?? SafetyState()
-            state.resetBreaker(); state.signerSHA1 = identityHash; try StateFile.write(state)
+            state.resetBreaker(); state.signerSHA1 = signerHash; try StateFile.write(state)
         }
         warnings += installSkills(invocation)
         let enabled = try accessibility(checked)
