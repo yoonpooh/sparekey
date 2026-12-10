@@ -5,7 +5,7 @@ All notable changes are documented here. This project follows
 
 ## [Unreleased]
 
-## [2.0.0] - Release candidate
+## [2.0.0] - 2026-12-10
 
 Sparekey 2.0 makes the product recognizable at a glance and the upgrade from 0.3.x predictable. The helper's unlock, lock, credential, socket, rate-limit, circuit-breaker, and relock-authority behavior is unchanged.
 
