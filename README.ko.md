@@ -120,7 +120,7 @@ helper는 콘솔 세션, Apple 서명의 `loginwindow`, 계정 표시와 암호 
 
 기본 가림막은 암호 제출 전에 잠금 화면 아래에 배치됩니다. **Unlock Mac**에서 macOS 인증을 완료하면 가림막을 해제하고 작업의 재잠금 권한을 취소합니다.
 시스템 잠금 이벤트, 화면 유지 종료, helper 재시작도 토큰을 무효화합니다. 60분 제한은 화면 유지 종료이며 자동 잠금 예약이 아닙니다.
-[설계 문서](docs/DESIGN.md)와 [에이전트 스킬](skills/sparekey/SKILL.md)에 세부 흐름이 있습니다.
+[에이전트 스킬](skills/sparekey/SKILL.md)에 세부 흐름이 있습니다.
 
 ## 보안 주의 사항
 

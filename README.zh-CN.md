@@ -118,7 +118,7 @@ helper 验证控制台会话、Apple 签名的 `loginwindow`、账户标签和�
 
 默认遮罩在密码提交前放到锁屏下方。通过 **Unlock Mac** 完成 macOS 认证后显示画面，并撤销任务的重新锁定权限。
 系统锁定事件、唤醒保持结束或 helper 重启也会使令牌失效。60 分钟是唤醒保持上限，不是自动锁定计划。
-详情见[设计说明](docs/DESIGN.md)和[代理技能](skills/sparekey/SKILL.md)。
+详情见[代理技能](skills/sparekey/SKILL.md)。
 
 ## 安全注意事项
 

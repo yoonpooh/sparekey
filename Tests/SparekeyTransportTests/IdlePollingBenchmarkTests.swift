@@ -6,7 +6,7 @@ import SparekeyCore
 final class IdlePollingBenchmarkTests: XCTestCase {
     func testReadOnlyIdlePollingCost() throws {
         guard let value = ProcessInfo.processInfo.environment["SPAREKEY_IDLE_BENCHMARK_SECONDS"] else {
-            throw XCTSkip("Opt-in read-only benchmark; see docs/idle-polling.md")
+            throw XCTSkip("Opt-in read-only benchmark: set SPAREKEY_IDLE_BENCHMARK_SECONDS=5...300. Raw 2026-11-10 samples: docs/measurements/per-8-2026-11-10.json")
         }
         let seconds = try XCTUnwrap(Int(value))
         XCTAssertTrue((5...300).contains(seconds))

@@ -23,6 +23,17 @@ with tempfile.TemporaryDirectory(prefix='sparekey-smoke-', dir='.build') as temp
     assert bad['error']['code'] == 'usage'
     assert run(['setup', '--skill', 'codex', '--no-skill'], 2).returncode == 2
     assert 'Enter' not in run(['skill', 'install'], 2).stdout
+    token = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+    # Option contract: --json only on helper and doctor commands, --force only on lock and skill install,
+    # tokenless or mixed lock authority is refused before the helper is contacted.
+    for args in [['setup', '--json'], ['skill', 'install', '--json'], ['uninstall', '--json'],
+                 ['setup', '--force'], ['status', '--force'], ['probe', '--force'], ['doctor', '--force'],
+                 ['status', '--no-cover'], ['unlock', '--lock-token', token],
+                 ['lock', '--lock-token', 'not-a-uuid'], ['lock', '--force', '--lock-token', token]]:
+        run(args, 2)
+    for args in [['unlock', '--json'], ['unlock', '--json', '--no-cover'], ['status', '--json'], ['probe', '--json'],
+                 ['lock', '--json', '--force'], ['lock', '--json', '--lock-token', token]]:
+        assert json.loads(run(args, 1).stdout)['error']['code'] == 'not_set_up', args
     missing = json.loads(run(['status', '--json'], 1).stdout)
     assert missing['error']['code'] == 'not_set_up'
     assert not (Path(temp) / 'runtime').exists()
