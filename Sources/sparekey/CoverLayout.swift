@@ -1,39 +1,78 @@
 import AppKit
 
+// One centered group: mark, title, subtitle, Take Control button, and caption. The main display
+// shows the whole group; other displays show the mark and text and point to the main display.
 enum CoverLayout {
-    static let buttonSize = NSSize(width: 154, height: 44)
-    static let logoSize = NSSize(width: 144, height: 73)
+    static let buttonLabel = "Take Control"
+    static let verifyingLabel = "Verifying…"
+    static let buttonHelp = "Confirm with Touch ID or your password to see your screen."
     private static let title = "Your agent is using this Mac"
-    private static let titleFont = NSFont.systemFont(ofSize: 26, weight: .semibold)
+    private static let subtitle = "Your screen stays hidden while it works."
+    private static let secondarySubtitle = "To take control, use the button on your main display."
+    private static let titleFont = NSFont.systemFont(ofSize: 28, weight: .semibold)
+    private static let subtitleFont = NSFont.systemFont(ofSize: 16)
+    private static let captionFont = NSFont.systemFont(ofSize: 13)
+    private static let buttonFont = NSFont.systemFont(ofSize: 16, weight: .semibold)
+    private static let symbolSize: CGFloat = 16
+    private static let symbolGap: CGFloat = 8
+    private static let markWidth: CGFloat = 176
+    private static let markGap: CGFloat = 36, titleHeight: CGFloat = 34, subtitleGap: CGFloat = 10
+    private static let textHeight: CGFloat = 22, buttonGap: CGFloat = 36, buttonHeight: CGFloat = 48
+    private static let captionGap: CGFloat = 14
+    private static let secondaryTextColor = NSColor.white.withAlphaComponent(0.62)
+    private static let captionColor = NSColor.white.withAlphaComponent(0.48)
 
-    static func buttonFrame(in frame: NSRect) -> NSRect {
-        let groupHeight: CGFloat = logoSize.height + 32 + 32 + 10 + 20 + 40 + buttonSize.height
-        let bottom = frame.midY - groupHeight / 2 + 30
-        return NSRect(x: frame.midX - buttonSize.width / 2, y: bottom,
-                      width: buttonSize.width, height: buttonSize.height)
+    private static var markHeight: CGFloat { (markWidth / SparekeyMark.aspectRatio).rounded() }
+
+    static var buttonSize: NSSize {
+        let label = max(textWidth(buttonLabel, buttonFont), textWidth(verifyingLabel, buttonFont))
+        return NSSize(width: ceil(label + symbolSize + symbolGap + 56), height: buttonHeight)
     }
 
-    static func titleFrame(in bounds: NSRect) -> NSRect {
-        let titleY = buttonFrame(in: bounds).maxY + 40 + 20 + 10
-        let width = min(bounds.width - 40, ceil((title as NSString).size(withAttributes: [.font: titleFont]).width) + 4)
-        return NSRect(x: bounds.midX - width / 2, y: titleY, width: width, height: 32)
+    // Bottom edge of the group, which sits slightly above the display's center.
+    private static func groupBottom(in frame: NSRect, primary: Bool) -> CGFloat {
+        let below = primary ? buttonGap + buttonHeight + captionGap + textHeight : 0
+        let height = markHeight + markGap + titleHeight + subtitleGap + textHeight + below
+        return (frame.midY - height / 2 + 30).rounded()
+    }
+
+    static func buttonFrame(in frame: NSRect) -> NSRect {
+        let size = buttonSize
+        let bottom = groupBottom(in: frame, primary: true) + textHeight + captionGap
+        return NSRect(x: (frame.midX - size.width / 2).rounded(), y: bottom, width: size.width, height: size.height)
+    }
+
+    private static func subtitleY(in bounds: NSRect, primary: Bool) -> CGFloat {
+        primary ? buttonFrame(in: bounds).maxY + buttonGap : groupBottom(in: bounds, primary: false)
+    }
+
+    static func titleFrame(in bounds: NSRect, primary: Bool = true) -> NSRect {
+        let y = subtitleY(in: bounds, primary: primary) + textHeight + subtitleGap
+        let width = min(bounds.width - 40, ceil(textWidth(title, titleFont)) + 4)
+        return NSRect(x: bounds.midX - width / 2, y: y, width: width, height: titleHeight)
     }
 
     static func drawTitle(in rect: NSRect, color: NSColor) {
         drawText(title, in: rect, font: titleFont, color: color)
     }
 
-    static func drawArtwork(in bounds: NSRect, titleColor: NSColor = .white) {
+    static func drawArtwork(in bounds: NSRect, primary: Bool = true, titleColor: NSColor = .white) {
         NSColor.black.setFill()
         bounds.fill()
-        let button = buttonFrame(in: bounds)
-        let subtitleY = button.maxY + 40
-        let titleY = subtitleY + 20 + 10
-        let logo = NSRect(x: bounds.midX - logoSize.width / 2, y: titleY + 32 + 32, width: logoSize.width, height: logoSize.height)
-        EmbeddedLogo.image.draw(in: logo, from: .zero, operation: .sourceOver, fraction: 1)
-        drawTitle(in: titleFrame(in: bounds), color: titleColor)
-        drawText("The screen is hidden while it works.", in: NSRect(x: 20, y: subtitleY, width: bounds.width - 40, height: 20),
-                 font: .systemFont(ofSize: 15), color: NSColor.white.withAlphaComponent(0.55))
+        let title = titleFrame(in: bounds, primary: primary)
+        let mark = NSRect(x: bounds.midX - markWidth / 2, y: title.maxY + markGap, width: markWidth, height: markHeight)
+        if let context = NSGraphicsContext.current?.cgContext { SparekeyMark.draw(in: mark, context: context) }
+        drawTitle(in: title, color: titleColor)
+        let line = NSRect(x: 20, y: subtitleY(in: bounds, primary: primary), width: bounds.width - 40, height: textHeight)
+        drawText(primary ? subtitle : secondarySubtitle, in: line, font: subtitleFont, color: secondaryTextColor)
+        if primary {
+            let caption = NSRect(x: 20, y: buttonFrame(in: bounds).minY - captionGap - textHeight, width: bounds.width - 40, height: textHeight)
+            drawText(buttonHelp, in: caption, font: captionFont, color: captionColor)
+        }
+    }
+
+    private static func textWidth(_ text: String, _ font: NSFont) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: font]).width
     }
 
     private static func drawText(_ text: String, in rect: NSRect, font: NSFont, color: NSColor) {
@@ -43,21 +82,20 @@ enum CoverLayout {
     }
 
     static func drawButton(in bounds: NSRect, highlighted: Bool, authenticating: Bool = false) {
-        NSColor.white.withAlphaComponent(highlighted ? 0.22 : 0.14).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
-        let font = NSFont.systemFont(ofSize: 15, weight: .medium)
-        let text = (authenticating ? "Verifying…" : "Unlock Mac") as NSString
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
+        let pill = NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
+        NSColor.white.withAlphaComponent(authenticating ? 0.55 : highlighted ? 1 : 0.9).setFill()
+        pill.fill()
+        let ink = NSColor.black.withAlphaComponent(0.88)
+        let attributes: [NSAttributedString.Key: Any] = [.font: buttonFont, .foregroundColor: ink]
+        let text = (authenticating ? verifyingLabel : buttonLabel) as NSString
         let textSize = text.size(withAttributes: attributes)
-        let symbolSize: CGFloat = 17
-        let gap: CGFloat = 9
-        let x = (bounds.width - symbolSize - gap - textSize.width) / 2
-        let symbol = NSImage(systemSymbolName: "lock.open.fill", accessibilityDescription: "Unlock")?
-            .withSymbolConfiguration(.init(pointSize: symbolSize, weight: .medium))?
-            .withSymbolConfiguration(.init(paletteColors: [.white]))
+        let x = ((bounds.width - symbolSize - symbolGap - textSize.width) / 2).rounded()
+        let symbol = NSImage(systemSymbolName: "lock.open.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: symbolSize, weight: .semibold))?
+            .withSymbolConfiguration(.init(paletteColors: [ink]))
         symbol?.draw(in: NSRect(x: x, y: (bounds.height - symbolSize) / 2, width: symbolSize, height: symbolSize),
                      from: .zero, operation: .sourceOver, fraction: 1)
-        text.draw(at: NSPoint(x: x + symbolSize + gap, y: (bounds.height - textSize.height) / 2), withAttributes: attributes)
+        text.draw(at: NSPoint(x: x + symbolSize + symbolGap, y: ((bounds.height - textSize.height) / 2).rounded()), withAttributes: attributes)
     }
 }
 
@@ -68,7 +106,8 @@ final class CoverUnlockButtonView: NSView {
     private var pressing = false { didSet { needsDisplay = true } }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { authenticating ? "Verifying…" : "Unlock Mac" }
+    override func accessibilityLabel() -> String? { authenticating ? CoverLayout.verifyingLabel : CoverLayout.buttonLabel }
+    override func accessibilityHelp() -> String? { CoverLayout.buttonHelp }
     override func isAccessibilityEnabled() -> Bool { !authenticating }
     override func accessibilityPerformPress() -> Bool {
         guard !authenticating else { return false }

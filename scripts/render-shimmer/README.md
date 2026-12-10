@@ -48,7 +48,7 @@ The `-n` option makes ffmpeg refuse to overwrite an existing video.
 
 ## How it works and limits
 
-The [wrapper](../render-shimmer.sh) compiles `CoverLayout.swift`, `CoverShimmer.swift`, `EmbeddedLogo.swift`, and this directory's [main.swift](main.swift).
+The [wrapper](../render-shimmer.sh) compiles `CoverLayout.swift`, `CoverShimmer.swift`, `SparekeyMark.swift`, and this directory's [main.swift](main.swift).
 `CALayer.render(in:)` does not advance animations, so the tool samples the production animation's endpoints and draws the text mask and gradient at each position.
 Video mode checks the animation's linear `position.x` shape before sampling.
 

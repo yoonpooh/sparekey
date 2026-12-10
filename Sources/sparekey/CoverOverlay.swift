@@ -114,9 +114,7 @@ final class CoverOverlay {
             cover.ignoresMouseEvents = true
             cover.isOpaque = true
             cover.backgroundColor = .black
-            cover.contentView = screen === main
-                ? CoverArtworkView(frame: NSRect(origin: .zero, size: screen.frame.size))
-                : NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
+            cover.contentView = CoverArtworkView(frame: NSRect(origin: .zero, size: screen.frame.size), primary: screen === main)
             cover.orderFrontRegardless()
             panels.append(cover)
         }
